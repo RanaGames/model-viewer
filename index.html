@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RuneBlade — Champion Viewer</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#0b0e14; overflow:hidden;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#e8ecf4; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+  #title { position:fixed; top:10px; left:0; right:0; text-align:center; pointer-events:none; }
+  #title .name { font-size:20px; font-weight:700; letter-spacing:.06em; }
+  #title .sub { font-size:12px; color:#8fa3c8; letter-spacing:.14em; text-transform:uppercase; margin-top:2px; }
+  #bar { position:fixed; left:0; right:0; bottom:0; padding:12px 10px calc(12px + env(safe-area-inset-bottom));
+    display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+    background:linear-gradient(to top, rgba(5,7,11,.92), rgba(5,7,11,0)); }
+  button { appearance:none; border:1px solid #2c3a55; background:#141b2a; color:#e8ecf4;
+    border-radius:999px; padding:11px 16px; font-size:15px; font-weight:600; cursor:pointer; }
+  button.active { background:#2f6fed; border-color:#2f6fed; color:#fff; }
+  button:disabled { opacity:.45; }
+  #hint { position:fixed; top:64px; left:0; right:0; text-align:center; font-size:12.5px; color:#7d8fb3; pointer-events:none; }
+  #msg { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    text-align:center; padding:24px; font-size:16px; color:#aebadd; pointer-events:none; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="title"><div class="name" id="champName">STORM KNIGHT</div><div class="sub">RuneBlade Champion</div></div>
+<div id="hint">Drag to spin · Pinch to zoom · Two fingers to pan</div>
+<div id="msg">Loading…</div>
+<div id="bar">
+  <button id="btnKnight" class="active">⚔ Storm Knight</button>
+  <button id="btnDuelist">🗡 Shadow Duelist</button>
+  <button id="btnSpin" class="active">⟳ Auto-spin</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const app = document.getElementById('app');
+const msg = document.getElementById('msg');
+const champName = document.getElementById('champName');
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0e14);
+scene.fog = new THREE.Fog(0x0b0e14, 9, 20);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(2.6, 1.7, 3.4);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.05, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 1.2;
+controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.55;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.4;
+
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(3, 5, 4);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x6fa8ff, 1.1);
+rim.position.set(-4, 3, -3);
+scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xbdd0ff, 0x1a1408, 0.5));
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(2.3, 48),
+  new THREE.MeshStandardMaterial({ color:0x131a29, roughness:0.95, metalness:0 })
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(2.02, 2.1, 64),
+  new THREE.MeshBasicMaterial({ color:0x2f6fed, side:THREE.DoubleSide })
+);
+ring.rotation.x = -Math.PI/2;
+ring.position.y = 0.002;
+scene.add(ring);
+
+const loader = new GLTFLoader();
+let current = null;
+
+function fitAndAdd(gltf) {
+  const obj = gltf.scene;
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const centre = new THREE.Vector3(); box.getCentre(centre);
+  const scale = 2.05 / size.y;
+  obj.scale.setScalar(scale);
+  obj.position.x = -centre.x * scale;
+  obj.position.z = -centre.z * scale;
+  obj.position.y = -box.min.y * scale;
+  if (current) { scene.remove(current); }
+  current = obj;
+  scene.add(obj);
+}
+
+const MODELS = {
+  knight:  { file:'storm-knight-coloured.glb',  name:'STORM KNIGHT',   btn:'btnKnight' },
+  duelist: { file:'shadow-duelist-coloured.glb', name:'SHADOW DUELIST', btn:'btnDuelist' }
+};
+const cache = {};
+
+async function show(which) {
+  const m = MODELS[which];
+  champName.textContent = m.name;
+  document.getElementById('btnKnight').classList.toggle('active', which === 'knight');
+  document.getElementById('btnDuelist').classList.toggle('active', which === 'duelist');
+  if (cache[which]) { fitAndAdd(cache[which]); msg.textContent = ''; return; }
+  msg.textContent = 'Loading ' + m.name.toLowerCase() + '…';
+  try {
+    const gltf = await loader.loadAsync(m.file);
+    cache[which] = gltf;
+    fitAndAdd(gltf);
+    msg.textContent = '';
+  } catch (e) {
+    msg.textContent = which === 'duelist'
+      ? 'The Shadow Duelist is still being built — check back in a bit.'
+      : 'Could not load the model. Check your connection and refresh.';
+  }
+}
+
+document.getElementById('btnKnight').addEventListener('click', () => show('knight'));
+document.getElementById('btnDuelist').addEventListener('click', () => show('duelist'));
+const btnSpin = document.getElementById('btnSpin');
+btnSpin.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnSpin.classList.toggle('active', controls.autoRotate);
+});
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (controls.autoRotate) { controls.autoRotate = false; btnSpin.classList.remove('active'); }
+}, { once:false });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+show('knight');
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>
