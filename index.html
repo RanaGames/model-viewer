@@ -107,7 +107,7 @@ function fitAndAdd(gltf) {
   const obj = gltf.scene;
   const box = new THREE.Box3().setFromObject(obj);
   const size = new THREE.Vector3(); box.getSize(size);
-  const centre = new THREE.Vector3(); box.getCentre(centre);
+  const centre = new THREE.Vector3(); box.getCenter(centre);
   const scale = 2.05 / size.y;
   obj.scale.setScalar(scale);
   obj.position.x = -centre.x * scale;
